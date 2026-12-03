@@ -50,7 +50,7 @@ export default function SignUpPage() {
         // Consumed by templates built on {{ .ConfirmationURL }}. In production this
         // resolves to the live origin (https://red-match.com) so the PKCE verifier
         // cookie matches; only the dev preview routes via the proxy.
-        emailRedirectTo: authCallbackUrl(),
+        emailRedirectTo: authCallbackUrl("/choose-plan"),
       },
     })
 

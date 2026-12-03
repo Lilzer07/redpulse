@@ -15,7 +15,7 @@ export default async function ChoosePlanPage() {
   } = await supabase.auth.getUser()
 
   // Signing up is what leads here, so an anonymous visitor has nothing to pick for.
-  if (!user) redirect("/auth/login?next=/choose-plan")
+  if (!user) redirect("/auth/sign-up?next=/choose-plan")
 
   // Already paid: this step is done, don't make them look at it again.
   if (await hasActiveSubscription()) redirect("/dashboard")

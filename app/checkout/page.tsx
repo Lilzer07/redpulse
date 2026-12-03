@@ -1,19 +1,19 @@
 import { redirect } from "next/navigation"
+import { headers } from "next/headers"
 import { createClient } from "@/lib/supabase/server"
 import { pricingPlans } from "@/lib/data"
+import { createWhopCheckout, hasWhopApiKey } from "@/lib/whop/client"
+import { logEvent } from "@/lib/logging"
 
 export const dynamic = "force-dynamic"
 
 /**
- * Server-side bridge to Stripe Checkout (spec: identify the paying user).
+ * Server-side bridge to Whop checkout.
  *
- * This page never renders UI: it resolves the signed-in user and redirects to
- * the plan's Stripe Payment Link, tagging it with `client_reference_id` so the
- * webhook can map the payment back to this exact account. Access itself is only
- * ever granted later by the signed Stripe webhook, never here.
- *
- * Anonymous visitors are sent through login first and bounced straight back, so
- * the CTA works whether or not the user is already authenticated.
+ * Renders no UI: it resolves the signed-in user, creates a Whop checkout
+ * stamped with that user's id (copied by Whop onto the membership), then
+ * redirects. Access is granted only later, by the signed Whop webhook.
+ * Anonymous visitors are sent to sign-up first, then to the plan picker.
  */
 export default async function CheckoutPage({
   searchParams,
@@ -22,24 +22,42 @@ export default async function CheckoutPage({
 }) {
   const { plan } = await searchParams
   const target = pricingPlans.find((p) => p.id === plan)
-
-  // Unknown or missing plan: send the visitor back to the pricing section.
-  if (!target) redirect("/#tarifs")
+  if (!target) redirect("/choose-plan")
 
   const supabase = await createClient()
   const {
     data: { user },
   } = await supabase.auth.getUser()
 
-  if (!user) {
-    redirect(`/auth/login?next=${encodeURIComponent(`/checkout?plan=${target.id}`)}`)
+  if (!user) redirect("/auth/sign-up?next=/choose-plan")
+
+  let purchaseUrl: string | null = null
+  if (hasWhopApiKey()) {
+    const h = await headers()
+    const host = h.get("x-forwarded-host") ?? h.get("host")
+    const proto = h.get("x-forwarded-proto") ?? "https"
+    try {
+      purchaseUrl = await createWhopCheckout({
+        variantId: target.whopPlanId,
+        userId: user.id,
+        ...(host ? { redirectUrl: `${proto}://${host}/dashboard` } : {}),
+      })
+    } catch (error) {
+      logEvent("whop_checkout_failed", {
+        userId: user.id,
+        detail: error instanceof Error ? error.message.slice(0, 160) : "unknown",
+      })
+    }
   }
 
-  // Whop checkout: the account id travels as metadata so a future Whop webhook
-  // can attribute the payment; the email is prefilled for convenience.
-  const link = new URL(target.checkoutUrl)
-  link.searchParams.set("metadata[user_id]", user.id)
-  if (user.email) link.searchParams.set("email", user.email)
+  // Fallback: the plain plan link, still tagged so the webhook can match it.
+  if (!purchaseUrl) {
+    const link = new URL(target.checkoutUrl)
+    link.searchParams.set("metadata[user_id]", user.id)
+    purchaseUrl = link.toString()
+  }
 
-  redirect(link.toString())
+  const url = new URL(purchaseUrl)
+  if (user.email && !url.searchParams.has("email")) url.searchParams.set("email", user.email)
+  redirect(url.toString())
 }

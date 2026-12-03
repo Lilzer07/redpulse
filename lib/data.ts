@@ -177,10 +177,12 @@ export type PricingPlan = {
   href: string
   highlight: boolean
   /**
-   * Stripe Payment Link for this plan. Access is never granted from this URL:
-   * entitlement only comes from the signed Stripe webhook (spec section 3).
+   * Whop checkout for this plan. Access is never granted from this URL:
+   * entitlement only comes from the signed Whop webhook.
    */
   checkoutUrl: string
+  /** Whop plan (variant) id, used to map a membership back to this plan. */
+  whopPlanId: string
 }
 
 export const pricingPlans: PricingPlan[] = [
@@ -198,10 +200,11 @@ export const pricingPlans: PricingPlan[] = [
       "Toutes les mises à jour",
     ],
     cta: "Commencer maintenant",
-    href: "/checkout?plan=monthly",
+    href: "/choose-plan",
     highlight: false,
     // Whop : 7 jours d’essai gratuit, puis 4,99 €/mois.
     checkoutUrl: "https://whop.com/checkout/plan_KXGJwtGvXUP8J",
+    whopPlanId: "plan_KXGJwtGvXUP8J",
   },
   {
     id: "lifetime",
@@ -221,10 +224,11 @@ export const pricingPlans: PricingPlan[] = [
       "Badge exclusif « Membre Fondateur »",
     ],
     cta: "Choisir l’abonnement annuel",
-    href: "/checkout?plan=lifetime",
+    href: "/choose-plan",
     highlight: true,
     // Whop : 48 €/an. L’id "lifetime" est conservé (contrainte CHECK en base).
     checkoutUrl: "https://whop.com/checkout/plan_J9pkZWJNTcIun",
+    whopPlanId: "plan_J9pkZWJNTcIun",
   },
 ]
 

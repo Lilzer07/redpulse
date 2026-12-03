@@ -98,6 +98,8 @@ export type SyncInput = {
   currentPeriodEnd?: string | null
   customerId?: string | null
   subscriptionId?: string | null
+  whopMembershipId?: string | null
+  whopUserId?: string | null
 }
 
 /**
@@ -122,6 +124,8 @@ export async function syncSubscription(input: SyncInput): Promise<{ ok: boolean 
     ...(input.plan ? { plan: input.plan } : {}),
     ...(input.customerId ? { stripe_customer_id: input.customerId } : {}),
     ...(input.subscriptionId ? { stripe_subscription_id: input.subscriptionId } : {}),
+    ...(input.whopMembershipId ? { whop_membership_id: input.whopMembershipId } : {}),
+    ...(input.whopUserId ? { whop_user_id: input.whopUserId } : {}),
     updated_at: new Date().toISOString(),
   }
 
@@ -169,7 +173,7 @@ export async function syncSubscription(input: SyncInput): Promise<{ ok: boolean 
       }
     }
   } else {
-    await revokeChannelAccess(input.userId, `stripe_status:${input.status}`)
+    await revokeChannelAccess(input.userId, `billing_status:${input.status}`)
     const chatId = await lookupChatId(input.userId)
     if (chatId) {
       await sendMessage(
@@ -338,7 +342,7 @@ export async function cancelUserSubscription(
 
   const { data } = await supabase
     .from("subscriptions")
-    .select("stripe_subscription_id, stripe_customer_id")
+    .select("stripe_subscription_id, stripe_customer_id, whop_membership_id")
     .eq("user_id", userId)
     .maybeSingle()
 
@@ -346,6 +350,17 @@ export async function cancelUserSubscription(
 
   const subscriptionId = data.stripe_subscription_id ? String(data.stripe_subscription_id) : null
   const customerId = data.stripe_customer_id ? String(data.stripe_customer_id) : null
+  const whopMembershipId = data.whop_membership_id ? String(data.whop_membership_id) : null
+
+  // Immediate Whop cancellation, best-effort: the local revoke below decides.
+  if (whopMembershipId && process.env.WHOP_API_KEY?.trim()) {
+    try {
+      const { cancelWhopMembership } = await import("@/lib/whop/client")
+      await cancelWhopMembership(whopMembershipId)
+    } catch {
+      // Already canceled or Whop unavailable: access is still cut locally.
+    }
+  }
 
   // 1. Immediate Stripe cancellation, best-effort.
   const stripe = stripeClient()
